@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Fingerprint Attendance System</title>
+<meta name="claude:search" content="A demo attendance system for a final year project. Register students, mark attendance with a simulated fingerprint scanner, view daily records and percentages, and copy them as CSV. Also explains how to connect a real sensor.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#17204a;--mute:#5a6385;--line:#d3d9ea;--accent:#3346d3;--ok:#0b7a53;--bad:#b3261e;box-sizing:border-box;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1330;--card:#171e45;--ink:#eef0fb;--mute:#a7afd4;--line:#2d376b;--accent:#8c9bff;--ok:#4fd6a1;--bad:#ff8d85;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1330;--card:#171e45;--ink:#eef0fb;--mute:#a7afd4;--line:#2d376b;--accent:#8c9bff;--ok:#4fd6a1;--bad:#ff8d85;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Sora,system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px 16px}
+h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.15;margin:0 0 12px}h2{font-size:1.25rem;margin:0 0 12px}
+p{margin:0 0 12px;color:var(--mute)}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;align-items:center;padding:16px 0 32px}
+section.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-width:100%}
+button{cursor:pointer}button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.scanner{text-align:center}.scanner select{width:100%;margin-bottom:16px}
+#pad{width:180px;height:210px;border-radius:90px;position:relative;overflow:hidden;padding:20px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad svg{width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+#pad i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--accent);opacity:.25}
+#pad.on i{height:100%;transition:height 1.2s linear}
+#msg{min-height:3.2em;margin:12px 0 0;font-weight:600;color:var(--ink)}#msg.ok{color:var(--ok)}#msg.bad{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.row input{flex:1;min-width:140px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.P{color:var(--ok);font-weight:600}.A{color:var(--bad)}
+textarea{width:100%;height:120px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<div class="hero">
+<div>
+<h1>Smart Fingerprint Attendance System</h1>
+<p>One finger, one student, one entry a day. Attendance is recorded with the time, so there is no calling names and no proxy signing.</p>
+<p>Final year project. This page uses a simulated scanner: choose whose finger is on the sensor, then press and hold the pad.</p>
+</div>
+<section class="panel scanner">
+<select id="who" aria-label="Finger placed on sensor"></select>
+<button id="pad" aria-label="Press and hold to scan fingerprint"><svg viewBox="0 0 100 120"><path d="M8 70V55C8 30 27 12 50 12s42 18 42 43v12M20 95c3-10 2-25 2-40 0-17 12-30 28-30s28 13 28 30c0 18 0 32-4 43M34 108c4-14 3-33 3-53 0-8 5-14 13-14s13 6 13 14c0 22 0 40-6 55M50 55c0 25 0 43-6 60"/></svg><i></i></button>
+<p id="msg" role="status">Press and hold to scan</p>
+</section>
+</div>
+
+<section class="panel">
+<h2>Register a student</h2>
+<form id="add" class="row"><input id="roll" placeholder="Roll number" required aria-label="Roll number"><input id="name" placeholder="Student name" required aria-label="Student name"><button class="main">Register fingerprint</button></form>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Roll no.</th><th>Name</th><th>Attendance</th><th></th></tr></thead><tbody id="students"></tbody></table></div>
+</section>
+
+<section class="panel">
+<h2>Daily record</h2>
+<div class="row"><input type="date" id="date" aria-label="Date"><button id="csv">Copy as CSV</button></div>
+<p id="sum"></p>
+<div class="scroll"><table><thead><tr><th>Roll no.</th><th>Name</th><th>Status</th><th>Time</th></tr></thead><tbody id="log"></tbody></table></div>
+<textarea id="out" hidden aria-label="CSV data"></textarea>
+</section>
+
+<section class="panel">
+<h2>Building it with real hardware</h2>
+<p>Parts: an R307 or AS608 fingerprint sensor, an ESP32 board, a small OLED display and a 5 V supply.</p>
+<ol>
+<li>The sensor stores each student’s fingerprint template under an ID number.</li>
+<li>When a finger is placed, the sensor matches it and gives the ID to the ESP32.</li>
+<li>The ESP32 sends the ID over Wi-Fi to a server.</li>
+<li>The server saves the ID, date and time in a database, and the website shows it.</li>
+</ol>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const day=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let db={next:1,students:[],log:{}};
+try{db=JSON.parse(localStorage.getItem('sfas'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('sfas',JSON.stringify(db))}catch(e){}};
+const say=(t,c='')=>{$('msg').textContent=t;$('msg').className=c};
+function row(body,cells,cls){const tr=body.insertRow();cells.forEach((c,i)=>{const td=tr.insertCell();td.append(c);if(cls&&i===2)td.className=cls});return tr}
+function render(){
+  const sel=$('who').value;
+  $('who').replaceChildren(...db.students.map(s=>new Option(s.name+' ('+s.roll+')',s.id)),new Option('Unregistered finger',0));
+  if(db.students.some(s=>s.id==sel))$('who').value=sel;
+  $('students').replaceChildren();$('log').replaceChildren();
+  const days=Object.keys(db.log);
+  db.students.forEach(s=>{
+    const total=days.filter(d=>d>=s.since).length, got=days.filter(d=>db.log[d][s.id]).length;
+    const b=document.createElement('button');b.textContent='Remove';
+    b.onclick=()=>{if(b.textContent==='Remove'){b.textContent='Confirm remove';return}
+      db.students=db.students.filter(x=>x!==s);days.forEach(d=>delete db.log[d][s.id]);save();render()};
+    row($('students'),[s.id,s.roll,s.name,total?Math.round(got/total*100)+'%':'No classes yet',b]);
+  });
+  if(!db.students.length)row($('students'),['','','Register your first student above','','']);
+  const d=$('date').value,list=db.students.filter(s=>s.since<=d);
+  list.forEach(s=>{const t=(db.log[d]||{})[s.id];row($('log'),[s.roll,s.name,t?'Present':'Absent',t||''],t?'P':'A')});
+  $('sum').textContent=list.length?list.filter(s=>(db.log[d]||{})[s.id]).length+' of '+list.length+' present':'No students registered for this date.';
+}
+// Real hardware: call mark(id) with the ID the sensor returns.
+function mark(id){
+  const s=db.students.find(x=>x.id==id);
+  if(!s)return say('Fingerprint not recognised. Register the student first.','bad');
+  const d=day();db.log[d]=db.log[d]||{};
+  if(db.log[d][s.id])return say(s.name+' is already marked today at '+db.log[d][s.id]+'.');
+  db.log[d][s.id]=new Date().toLocaleTimeString();save();$('date').value=d;render();
+  say(s.name+' marked present.','ok');
+}
+let timer;
+const start=()=>{if(timer)return;$('pad').classList.add('on');say('Scanning…');timer=setTimeout(()=>{stop(true);mark($('who').value)},1200)};
+const stop=done=>{if(!timer)return;clearTimeout(timer);timer=0;$('pad').classList.remove('on');if(done!==true)say('Hold a little longer.')};
+$('pad').onpointerdown=start;
+['pointerup','pointerleave','pointercancel','blur'].forEach(e=>$('pad').addEventListener(e,stop));
+$('pad').onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();start()}};
+$('pad').onkeyup=stop;
+$('add').onsubmit=e=>{e.preventDefault();
+  const roll=$('roll').value.trim(),name=$('name').value.trim();
+  if(!roll||!name)return;
+  if(db.students.some(s=>s.roll.toLowerCase()===roll.toLowerCase()))return say('Roll number '+roll+' is already registered.','bad');
+  const id=db.next++;db.students.push({id,roll,name,since:day()});save();e.target.reset();render();$('who').value=id;say(name+' registered with fingerprint ID '+id+'.','ok')};
+$('csv').onclick=async()=>{
+  const d=$('date').value,q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const text=['Date,Roll,Name,Status,Time',...db.students.filter(s=>s.since<=d).map(s=>{const t=(db.log[d]||{})[s.id];return[d,s.roll,s.name,t?'Present':'Absent',t||''].map(q).join()})].join('\n');
+  try{await navigator.clipboard.writeText(text);$('csv').textContent='Copied'}catch(e){$('out').hidden=false;$('out').value=text;$('out').select()}
+  setTimeout(()=>$('csv').textContent='Copy as CSV',1500)};
+$('date').value=day();$('date').onchange=render;
+render();
+</script>
+</body>
+</html>
